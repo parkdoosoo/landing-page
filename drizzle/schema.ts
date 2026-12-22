@@ -1,7 +1,7 @@
 import { integer, pgTable, text, timestamp, varchar } from "drizzle-orm/pg-core";
 
 // 홈페이지 문의 폼 제출 내용
-// 길이 제한은 app/api/contact/route.ts의 LIMITS와 맞춰 두었습니다.
+// 길이 제한은 lib/inquiry.ts의 LIMITS와 맞춰 두었습니다.
 export const inquiries = pgTable("inquiries", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   name: varchar("name", { length: 50 }).notNull(),

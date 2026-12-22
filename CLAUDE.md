@@ -23,11 +23,12 @@ The `db:*` commands read `.env.local` through `@next/env`, so `db:migrate` and `
 
 ## Architecture
 
-A single-page Korean contact form on the Next.js App Router. The flow is `app/page.tsx` → `app/components/ContactForm.tsx` (client) → `POST /api/contact` (`app/api/contact/route.ts`) → Postgres via Drizzle, then an email notification via Nodemailer.
+A Korean contact form with an admin area on the Next.js App Router. The contact flow is `app/page.tsx` → `app/components/ContactForm.tsx` (client) → `POST /api/contact` (`app/api/contact/route.ts`) → Postgres via Drizzle, then an email notification via Nodemailer.
 
 - **The database is the source of truth; email is best-effort.** The route returns an error only if validation or the insert fails. A mail failure, or missing SMTP variables, is logged and the user still gets `{ ok: true }`. Don't treat a success response as proof that mail was sent.
 - **API contract:** `{ ok: true }` or `{ ok: false, message }`. The form shows `message` to the user as is, so it must be user-facing Korean.
-- **Field rules live in three places that must stay in sync:** the input attributes in `ContactForm.tsx`, `LIMITS` and the regexes in `route.ts`, and the column lengths in `drizzle/schema.ts` (which also needs a migration). Adding a field also means updating the text and HTML email bodies in `sendNotification`; escape user values in the HTML one with `escapeHtml`.
+- **Admin (`app/admin`) has no authentication, by the owner's choice.** `/admin` lists inquiries and `/admin/[id]` edits or permanently deletes one, through the Server Actions in `app/admin/actions.ts`. If auth is added, check it inside each action as well as on the pages.
+- **Field rules live in several places that must stay in sync:** the input attributes in `ContactForm.tsx` and `app/admin/[id]/InquiryEditor.tsx`, `LIMITS` and the regexes in `lib/inquiry.ts` (the server-side validation both flows share), and the column lengths in `drizzle/schema.ts` (which also needs a migration). Adding a field also means updating the text and HTML email bodies in `sendNotification`; escape user values in the HTML one with `escapeHtml`.
 - **Get the database through `getDb()` in `lib/db.ts`.** It connects lazily so that builds work without `DATABASE_URL`, and caches the client on `globalThis` to survive hot reloads. Don't create a client at module scope. `prepare: false` is required by Supabase's transaction-mode pooler.
 
 ## Configuration

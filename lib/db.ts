@@ -14,6 +14,16 @@ function createDb(connectionString: string) {
 const globalForDb = globalThis as unknown as { db?: Db };
 
 /**
+ * DB 오류를 기록합니다. Drizzle 오류 메시지에는 쿼리 파라미터(고객 개인정보)가 들어 있으므로
+ * 오류 전체 대신 원인의 코드와 메시지만 남깁니다.
+ */
+export function logDbError(label: string, e: unknown) {
+  const cause = e instanceof Error && e.cause ? e.cause : e;
+  const code = typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined;
+  console.error(label, code ?? "", cause instanceof Error ? cause.message : "알 수 없는 오류");
+}
+
+/**
  * DB 클라이언트를 처음 쓸 때 만듭니다.
  * (모듈을 불러오는 것만으로는 연결하지 않으므로, DATABASE_URL이 없는 환경에서도 빌드가 됩니다.)
  */

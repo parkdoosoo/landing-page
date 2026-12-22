@@ -1,10 +1,7 @@
 import nodemailer from "nodemailer";
 import { inquiries, type NewInquiry } from "@/drizzle/schema";
-import { getDb } from "@/lib/db";
-
-const LIMITS = { name: 50, email: 254, phone: 20, job: 50, message: 5000 } as const;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^[0-9\-+ ]{9,15}$/;
+import { getDb, logDbError } from "@/lib/db";
+import { parseInquiry } from "@/lib/inquiry";
 
 function escapeHtml(s: string) {
   return s
@@ -15,49 +12,28 @@ function escapeHtml(s: string) {
     .replace(/'/g, "&#39;");
 }
 
-function field(body: Record<string, unknown>, key: keyof typeof LIMITS) {
-  const v = body[key];
-  return typeof v === "string" ? v.trim() : "";
-}
-
 function error(message: string, status: number) {
   return Response.json({ ok: false, message }, { status });
 }
 
 export async function POST(request: Request) {
-  let body: Record<string, unknown>;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return error("잘못된 요청입니다.", 400);
   }
 
-  const name = field(body, "name");
-  const email = field(body, "email");
-  const phone = field(body, "phone");
-  const job = field(body, "job");
-  const message = field(body, "message");
-
   // 서버에서도 한 번 더 검증합니다 (브라우저 검증은 우회될 수 있음).
-  if (!name || !email || !message) return error("필수 항목을 모두 입력해 주세요.", 400);
-  if (!EMAIL_RE.test(email)) return error("이메일 형식이 올바르지 않습니다.", 400);
-  if (phone && !PHONE_RE.test(phone)) return error("전화번호 형식이 올바르지 않습니다.", 400);
-  for (const key of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
-    if (field(body, key).length > LIMITS[key]) return error("입력 내용이 너무 깁니다.", 400);
-  }
+  const parsed = parseInquiry(body);
+  if (!parsed.ok) return error(parsed.message, 400);
+  const { values } = parsed;
 
   // 1) DB 저장 — 이 단계가 성공해야 접수 완료로 봅니다.
-  const values: NewInquiry = {
-    name,
-    email,
-    phone: phone || null,
-    job: job || null,
-    message,
-  };
   try {
     await getDb().insert(inquiries).values(values);
   } catch (e) {
-    console.error("[contact] DB 저장 실패:", e);
+    logDbError("[contact] DB 저장 실패:", e);
     return error("문의 접수에 실패했습니다. 잠시 후 다시 시도해 주세요.", 500);
   }
 
