@@ -23,9 +23,9 @@ The `db:*` commands read `.env.local` through `@next/env`, so `db:migrate` and `
 
 ## Architecture
 
-A Korean contact form with an admin area on the Next.js App Router. The contact flow is `app/page.tsx` → `app/components/ContactForm.tsx` (client) → `POST /api/contact` (`app/api/contact/route.ts`) → Postgres via Drizzle, then an email notification via Nodemailer.
+A Korean contact form with an admin area on the Next.js App Router. The contact flow is `app/page.tsx` → `app/components/ContactForm.tsx` (client) → `POST /api/contact` (`app/api/contact/route.ts`) → Postgres via Drizzle, then an email notification to `CONTACT_TO` through the Resend REST API (plain `fetch`, no SDK).
 
-- **The database is the source of truth; email is best-effort.** The route returns an error only if validation or the insert fails. A mail failure, or missing SMTP variables, is logged and the user still gets `{ ok: true }`. Don't treat a success response as proof that mail was sent.
+- **The database is the source of truth; email is best-effort.** The route returns an error only if validation or the insert fails. A mail failure, or a missing `RESEND_API_KEY`/`CONTACT_TO`, is logged and the user still gets `{ ok: true }`. Don't treat a success response as proof that mail was sent.
 - **API contract:** `{ ok: true }` or `{ ok: false, message }`. The form shows `message` to the user as is, so it must be user-facing Korean.
 - **Admin (`app/admin`) has no authentication, by the owner's choice.** `/admin` lists inquiries and `/admin/[id]` edits or permanently deletes one, through the Server Actions in `app/admin/actions.ts`. If auth is added, check it inside each action as well as on the pages.
 - **Field rules live in several places that must stay in sync:** the input attributes in `ContactForm.tsx` and `app/admin/[id]/InquiryEditor.tsx`, `LIMITS` and the regexes in `lib/inquiry.ts` (the server-side validation both flows share), and the column lengths in `drizzle/schema.ts` (which also needs a migration). Adding a field also means updating the text and HTML email bodies in `sendNotification`; escape user values in the HTML one with `escapeHtml`.
@@ -33,7 +33,7 @@ A Korean contact form with an admin area on the Next.js App Router. The contact 
 
 ## Configuration
 
-- Copy `.env.example` to `.env.local`. It documents the Naver SMTP and Supabase settings.
+- Copy `.env.example` to `.env.local`. It documents the Resend and Supabase settings. Without `RESEND_FROM`, mail goes out from `onboarding@resend.dev`, which Resend only delivers to the account owner's own address.
 - `next.config.ts` enables `cacheComponents` and `partialPrefetching`, which change caching, data fetching and route segment config. Read `node_modules/next/dist/docs/app/guides/migrating-to-cache-components.md` before adding server-side data fetching or `export const dynamic`/`revalidate`/`runtime`.
 - Tailwind v4 runs through the `@tailwindcss/turbopack` loader in `next.config.ts`; there is no PostCSS or Tailwind config file.
 - The `@/*` import alias maps to the repo root.

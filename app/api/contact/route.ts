@@ -1,7 +1,10 @@
-import nodemailer from "nodemailer";
 import { inquiries, type NewInquiry } from "@/drizzle/schema";
 import { getDb, logDbError } from "@/lib/db";
 import { parseInquiry } from "@/lib/inquiry";
+
+const RESEND_URL = "https://api.resend.com/emails";
+// 도메인 인증 전에 쓸 수 있는 테스트용 발신 주소 (Resend 계정 본인의 이메일로만 보낼 수 있음)
+const DEFAULT_FROM = "홈페이지 문의 <onboarding@resend.dev>";
 
 function escapeHtml(s: string) {
   return s
@@ -48,27 +51,19 @@ export async function POST(request: Request) {
 }
 
 async function sendNotification({ name, email, phone, job, message }: NewInquiry) {
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, CONTACT_TO } = process.env;
-  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS || !CONTACT_TO) {
-    console.warn("[contact] SMTP 환경변수가 없어 메일 알림을 건너뜁니다. .env.local을 확인하세요.");
+  const { RESEND_API_KEY, RESEND_FROM, CONTACT_TO } = process.env;
+  if (!RESEND_API_KEY || !CONTACT_TO) {
+    console.warn("[contact] RESEND_API_KEY 또는 CONTACT_TO가 없어 메일 알림을 건너뜁니다. .env.local을 확인하세요.");
     return;
   }
 
-  const port = Number(SMTP_PORT ?? 465);
-  const transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port,
-    secure: port === 465,
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-  });
-
-  // 제목/헤더에 줄바꿈이 들어가지 않도록 정리
+  // 제목에 줄바꿈이 들어가지 않도록 정리
   const safeName = name.replace(/[\r\n]+/g, " ");
 
-  await transporter.sendMail({
-    from: `"홈페이지 문의" <${SMTP_USER}>`,
+  const payload = {
+    from: RESEND_FROM || DEFAULT_FROM,
     to: CONTACT_TO,
-    replyTo: { name: safeName, address: email },
+    reply_to: email, // 관리자가 답장하면 문의한 사람에게 갑니다.
     subject: `[홈페이지 문의] ${safeName}님의 문의`,
     text: [
       `이름: ${name}`,
@@ -90,5 +85,19 @@ async function sendNotification({ name, email, phone, job, message }: NewInquiry
       <h3>문의내용</h3>
       <p style="white-space:pre-wrap">${escapeHtml(message)}</p>
     `,
+  };
+
+  const res = await fetch(RESEND_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    // 메일 서버가 느려도 문의한 사람이 오래 기다리지 않게 합니다.
+    signal: AbortSignal.timeout(10_000),
   });
+  if (!res.ok) {
+    throw new Error(`Resend 응답 ${res.status}: ${(await res.text()).slice(0, 500)}`);
+  }
 }
