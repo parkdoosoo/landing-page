@@ -2,13 +2,16 @@
 
 import { and, eq, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { inquiries } from "@/drizzle/schema";
+import { isAdminAuthorized } from "@/lib/admin-auth";
 import { getDb, logDbError } from "@/lib/db";
 import { parseInquiry, type InquiryValues } from "@/lib/inquiry";
 
-// 주의: 인증이 없으므로 이 액션들은 누구나 호출할 수 있습니다.
-// 인증을 추가할 때는 페이지뿐 아니라 각 액션 안에서도 권한을 확인해야 합니다.
+// 서버 액션은 /admin이 아닌 주소로도 호출할 수 있어 proxy.ts를 거치지 않을 수 있습니다.
+// 그래서 모든 액션은 맨 먼저 관리자 비밀번호를 확인해야 합니다.
+const UNAUTHORIZED = { ok: false, message: "관리자 인증이 필요합니다. 새로고침해 주세요." } as const;
 
 export type ActionResult = { ok: true } | { ok: false; message: string };
 
@@ -31,6 +34,7 @@ export async function updateInquiry(
   original: InquiryValues,
   input: unknown,
 ): Promise<UpdateResult> {
+  if (!isAdminAuthorized(await headers())) return UNAUTHORIZED;
   if (!Number.isInteger(id) || !isInquiryValues(original)) return { ok: false, message: "잘못된 요청입니다." };
 
   const parsed = parseInquiry(input);
@@ -68,6 +72,7 @@ export async function updateInquiry(
 
 /** 성공하면 목록으로 이동하므로 실패했을 때만 값을 돌려줍니다. */
 export async function deleteInquiry(id: number): Promise<ActionResult> {
+  if (!isAdminAuthorized(await headers())) return UNAUTHORIZED;
   if (!Number.isInteger(id)) return { ok: false, message: "잘못된 요청입니다." };
 
   try {

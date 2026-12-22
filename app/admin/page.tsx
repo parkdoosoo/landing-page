@@ -1,7 +1,10 @@
 import { desc, sql } from "drizzle-orm";
+import { headers } from "next/headers";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { inquiries } from "@/drizzle/schema";
+import { isAdminAuthorized } from "@/lib/admin-auth";
 import { getDb } from "@/lib/db";
 import { formatDateTime } from "./format";
 
@@ -39,6 +42,8 @@ async function getInquiries(requestedPage: number) {
 }
 
 async function InquiryList({ searchParams }: Pick<PageProps<"/admin">, "searchParams">) {
+  if (!isAdminAuthorized(await headers())) notFound();
+
   const { page: pageParam } = await searchParams;
   const requestedPage =
     typeof pageParam === "string" && /^[1-9]\d{0,8}$/.test(pageParam) ? Number(pageParam) : 1;

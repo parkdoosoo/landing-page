@@ -1,8 +1,10 @@
 import { eq } from "drizzle-orm";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { inquiries } from "@/drizzle/schema";
+import { isAdminAuthorized } from "@/lib/admin-auth";
 import { getDb } from "@/lib/db";
 import { formatDateTime } from "../format";
 import InquiryEditor from "./InquiryEditor";
@@ -24,6 +26,8 @@ export default function InquiryPage({ params }: PageProps<"/admin/[id]">) {
 }
 
 async function InquiryDetail({ params }: Pick<PageProps<"/admin/[id]">, "params">) {
+  if (!isAdminAuthorized(await headers())) notFound();
+
   const { id: idParam } = await params;
   const id = Number(idParam);
   if (!/^[1-9]\d*$/.test(idParam) || id > MAX_ID) notFound();
